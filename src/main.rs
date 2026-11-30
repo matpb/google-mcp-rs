@@ -373,9 +373,7 @@ async fn run_http() {
 
     let app = build_router(state.clone());
 
-    let addr: SocketAddr = format!("{}:{}", state.config.host, state.config.port)
-        .parse()
-        .unwrap();
+    let addr = SocketAddr::new(state.config.host, state.config.port);
     let listener = TcpListener::bind(addr).await.unwrap();
     tracing::info!("google-mcp listening on http://{addr}");
 
