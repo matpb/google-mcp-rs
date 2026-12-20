@@ -370,10 +370,12 @@ pub fn compose(req: Compose) -> Result<Vec<u8>, MimeError> {
     }
 
     for att in &req.attachments {
-        b = b.attachment(
-            att.mime_type.as_str(),
-            att.filename.as_str(),
-            att.bytes.clone(),
+        let id = format!("f_{}", &uuid::Uuid::new_v4().simple().to_string()[..10]);
+        b.attachments.get_or_insert_with(Vec::new).push(
+            mail_builder::mime::MimePart::new(att.mime_type.as_str(), att.bytes.clone())
+                .attachment(att.filename.as_str())
+                .cid(id.clone())
+                .header("X-Attachment-Id", mail_builder::headers::raw::Raw::new(id)),
         );
     }
 
@@ -574,6 +576,58 @@ mod tests {
         });
         assert!(s.to_lowercase().contains("attachment"));
         assert!(s.contains("f.txt"));
+    }
+
+    fn header<'a>(part: &'a str, name: &str) -> Option<&'a str> {
+        let head = part.split("\r\n\r\n").next()?;
+        head.lines()
+            .find_map(|l| l.strip_prefix(name)?.strip_prefix(": "))
+    }
+
+    #[test]
+    fn attachments_get_unique_matching_ids() {
+        let names = ["first.pdf", "second.pdf"];
+        let s = as_string(Compose {
+            attachments: names
+                .iter()
+                .map(|n| {
+                    ResolvedAttachment::from_bytes(Some(n.to_string()), None, b"%PDF-1.4".to_vec())
+                        .unwrap()
+                })
+                .collect(),
+            ..base()
+        });
+        let parts: Vec<&str> = s
+            .split("\r\n--")
+            .filter(|p| p.contains("Content-Disposition:"))
+            .collect();
+        assert_eq!(parts.len(), 2, "{s}");
+
+        let mut ids = Vec::new();
+        for (part, name) in parts.iter().zip(names) {
+            let disposition = header(part, "Content-Disposition").unwrap();
+            assert!(disposition.starts_with("attachment;"), "{disposition}");
+            assert!(disposition.contains(&format!("filename=\"{name}\"")));
+            let cid = header(part, "Content-ID").expect("Content-ID header");
+            let cid = cid.strip_prefix('<').unwrap().strip_suffix('>').unwrap();
+            assert!(!cid.is_empty());
+            assert_eq!(header(part, "X-Attachment-Id"), Some(cid));
+            ids.push(cid);
+        }
+        assert_ne!(ids[0], ids[1]);
+    }
+
+    #[test]
+    fn message_without_attachment_has_no_attachment_headers() {
+        let s = as_string(base());
+        for absent in [
+            "Content-ID",
+            "X-Attachment-Id",
+            "Content-Disposition",
+            "multipart/",
+        ] {
+            assert!(!s.contains(absent), "unexpected {absent} in {s}");
+        }
     }
 
     #[test]

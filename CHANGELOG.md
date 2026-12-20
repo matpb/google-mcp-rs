@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-19
+
+### Changed
+
+- rusqlite 0.41 -> 0.43.
+
+### Fixed
+
+- Every attachment now carries a unique `Content-ID` and a matching `X-Attachment-Id`. Gmail web writes an empty `Content-ID: <>` on each attachment when it sends an API-made draft that has none, and Apple Mail then shows one of the files twice and hides the other.
+
 ## [1.4.1] - 2026-11-24
 
 ### Changed
