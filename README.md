@@ -368,8 +368,8 @@ Every tool carries MCP tool annotations, so clients can ask before the risky one
 | Tool | Purpose |
 |---|---|
 | `gmail_search_threads` | Search threads with Gmail query syntax |
-| `gmail_get_thread` | Get a thread with all messages and full payload |
-| `gmail_get_message` | Get a single message by ID |
+| `gmail_get_thread` | Get a thread with all messages (`format: "text"` decodes each body to plain text) |
+| `gmail_get_message` | Get a single message by ID (`format: "text"` decodes the body to plain text) |
 | `gmail_list_messages` | List messages with optional query |
 | `gmail_list_attachments` | List attachments on a message |
 | `gmail_download_attachment` | Download an attachment by ID (returns base64) |

@@ -53,17 +53,27 @@ pub struct GmailSearchThreadsParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct GmailGetThreadParams {
     pub id: String,
-    /// `minimal`, `metadata`, `full` (default), or `raw`.
+    /// `text` (decoded body as plain text, headers, labels and attachment list), `minimal`,
+    /// `metadata`, `full` (default; Gmail's payload, body parts base64url-encoded), or `raw`.
     #[serde(default)]
     pub format: Option<String>,
+    /// With `format=text`: longest body returned per message, in characters (default
+    /// 20000). Longer bodies come back cut, with `truncated: true` and the full `bodyChars`.
+    #[serde(default)]
+    pub max_body_chars: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct GmailGetMessageParams {
     pub id: String,
-    /// `minimal`, `metadata`, `full` (default), or `raw`.
+    /// `text` (decoded body as plain text, headers, labels and attachment list), `minimal`,
+    /// `metadata`, `full` (default; Gmail's payload, body parts base64url-encoded), or `raw`.
     #[serde(default)]
     pub format: Option<String>,
+    /// With `format=text`: longest body returned per message, in characters (default
+    /// 20000). Longer bodies come back cut, with `truncated: true` and the full `bodyChars`.
+    #[serde(default)]
+    pub max_body_chars: Option<u32>,
     /// When `format=metadata`, restricts the headers returned.
     #[serde(default)]
     pub metadata_headers: Vec<String>,

@@ -2,6 +2,8 @@
 //! impl block emits a `Self::gmail_router()` constructor that the
 //! `GoogleMcp::new` call wires into the struct's `tool_router` field.
 
+use std::collections::HashMap;
+
 use http::request::Parts;
 use rmcp::handler::server::tool::Extension;
 use rmcp::handler::server::wrapper::Parameters;
@@ -18,6 +20,7 @@ use crate::google::gmail::{
 use crate::mcp::common;
 use crate::mcp::params::*;
 use crate::mcp::server::GoogleMcp;
+use crate::mime::body_text;
 use crate::mime::signature::{apply_signature, html_to_text, pick_send_as};
 use crate::mime::{AttachmentInput, AttachmentSource, Compose, ReplyContext, ResolvedAttachment};
 
@@ -77,7 +80,7 @@ impl GoogleMcp {
     #[tool(
         name = "gmail_get_thread",
         annotations(read_only_hint = true, open_world_hint = false),
-        description = "Fetch a thread with all its messages. Default `format=full` returns parsed payload (headers + decoded body parts). Use `metadata` to skip bodies, `raw` for the source RFC 5322."
+        description = "Fetch a thread with all its messages. To read mail, use `format=text`: per message it returns id, labels, date, from, to, cc, subject, the body decoded to plain text (HTML rendered as text, capped by `max_body_chars`, default 20000) and the attachment list. Default `format=full` returns Gmail's payload with base64url-encoded body parts. Use `metadata` to skip bodies, `raw` for the base64url RFC 5322 source."
     )]
     async fn gmail_get_thread(
         &self,
@@ -85,6 +88,23 @@ impl GoogleMcp {
         Parameters(p): Parameters<GmailGetThreadParams>,
     ) -> Result<String, ErrorData> {
         let client = self.gmail_for(&parts).await?;
+        if p.format.as_deref() == Some(TEXT_FORMAT) {
+            let thread = client
+                .get_thread(&p.id, Some("full"))
+                .await
+                .map_err(to_mcp)?;
+            let max_chars = max_body_chars(p.max_body_chars);
+            let mut messages = vec![];
+            for msg in thread
+                .get("messages")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                messages.push(text_view(&client, msg, max_chars).await?);
+            }
+            return Ok(json!({ "id": p.id, "messages": messages }).to_string());
+        }
         let v = client
             .get_thread(&p.id, p.format.as_deref())
             .await
@@ -146,7 +166,7 @@ impl GoogleMcp {
     #[tool(
         name = "gmail_get_message",
         annotations(read_only_hint = true, open_world_hint = false),
-        description = "Fetch a single message. Default `format=full` returns parsed payload. Pass `metadata_headers` (e.g. [\"Subject\",\"From\"]) with `format=metadata` to fetch only specific headers cheaply."
+        description = "Fetch a single message. To read it, use `format=text`: returns id, threadId, labels, date, from, to, cc, subject, the body decoded to plain text (HTML rendered as text, capped by `max_body_chars`, default 20000) and the attachment list. Default `format=full` returns Gmail's payload with base64url-encoded body parts. Pass `metadata_headers` (e.g. [\"Subject\",\"From\"]) with `format=metadata` to fetch only specific headers cheaply."
     )]
     async fn gmail_get_message(
         &self,
@@ -154,6 +174,14 @@ impl GoogleMcp {
         Parameters(p): Parameters<GmailGetMessageParams>,
     ) -> Result<String, ErrorData> {
         let client = self.gmail_for(&parts).await?;
+        if p.format.as_deref() == Some(TEXT_FORMAT) {
+            let msg = client
+                .get_message(&p.id, Some("full"), &[])
+                .await
+                .map_err(to_mcp)?;
+            let view = text_view(&client, &msg, max_body_chars(p.max_body_chars)).await?;
+            return Ok(view.to_string());
+        }
         let v = client
             .get_message(&p.id, p.format.as_deref(), &p.metadata_headers)
             .await
@@ -834,6 +862,41 @@ async fn apply_label_change(
 }
 
 /// Walk a Gmail `payload` MIME tree and append any parts with attachment IDs.
+/// Our own `format` value: Gmail is asked for `full` and the result decoded here.
+const TEXT_FORMAT: &str = "text";
+
+fn max_body_chars(requested: Option<u32>) -> usize {
+    requested.map_or(body_text::DEFAULT_MAX_BODY_CHARS, |n| n as usize)
+}
+
+/// `format=text` view of a `format=full` message, fetching body parts Gmail stores out of line.
+async fn text_view(
+    client: &GmailClient,
+    msg: &Value,
+    max_chars: usize,
+) -> Result<Value, ErrorData> {
+    let payload = msg.get("payload").unwrap_or(&Value::Null);
+    let message_id = msg.get("id").and_then(Value::as_str).unwrap_or_default();
+    let mut fetched = HashMap::new();
+    for id in body_text::out_of_line_body_ids(payload) {
+        let att = client
+            .get_attachment(message_id, &id)
+            .await
+            .map_err(to_mcp)?;
+        if let Some(data) = att.get("data").and_then(Value::as_str) {
+            fetched.insert(id, data.to_string());
+        }
+    }
+    let mut attachments = vec![];
+    walk_attachments(payload, &mut attachments);
+    Ok(body_text::message_view(
+        msg,
+        &fetched,
+        attachments,
+        max_chars,
+    ))
+}
+
 fn walk_attachments(payload: &Value, out: &mut Vec<Value>) {
     if let Some(body) = payload.get("body")
         && let Some(att_id) = body.get("attachmentId").and_then(|v| v.as_str())

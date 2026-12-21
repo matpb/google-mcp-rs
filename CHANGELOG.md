@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `format: "text"` on `gmail_get_message` and `gmail_get_thread` returns mail an agent can read: per message the id, threadId, labels, date, from, to, cc, bcc, subject, the attachment list, and the body decoded to plain text. The body comes from `text/plain` when the message has one, else from `text/html` rendered as text; the part's `charset` is honored and bodies Gmail stores out of line are fetched. `max_body_chars` (default 20000 per message) caps each body and sets `truncated: true`. Gmail is called with `format=full`; the other formats are unchanged.
+- Dependency: `encoding_rs` 0.8, for the charset decoding.
+
+### Changed
+
+- The HTML-to-text rendering (also used for the plain-text copy of a Gmail signature) skips `<head>` and `<title>`, and puts a space between table cells.
+
+### Fixed
+
+- The `gmail_get_thread` and `gmail_get_message` descriptions now say that `format=full` returns base64url-encoded body parts. `gmail_get_thread` claimed they were decoded.
+
 ## [1.4.2] - 2026-12-19
 
 ### Changed
