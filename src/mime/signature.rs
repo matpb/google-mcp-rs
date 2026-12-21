@@ -17,7 +17,7 @@ pub fn text_to_html(text: &str) -> String {
 /// Longest entity body (text between `&` and `;`) that is decoded.
 const MAX_ENTITY_BODY: usize = 10;
 
-/// Render signature HTML as plain text.
+/// Render HTML (a signature or a mail body) as plain text.
 pub fn html_to_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let bytes = html.as_bytes();
@@ -58,7 +58,7 @@ pub fn html_to_text(html: &str) -> String {
             .count();
         let name = &name_src[..name_len];
 
-        if !closing && matches!(name, "style" | "script") {
+        if !closing && matches!(name, "style" | "script" | "head" | "title") {
             let start = pos;
             pos = lower[start..]
                 .find(&format!("</{name}"))
@@ -71,6 +71,7 @@ pub fn html_to_text(html: &str) -> String {
             "p" | "div" | "tr" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" if closing => {
                 out.push('\n');
             }
+            "td" | "th" if closing => out.push(' '),
             "a" if !closing => {
                 if let Some(href) = attr_value(tag, "href")
                     && link.is_none()
@@ -366,6 +367,21 @@ mod tests {
         assert_eq!(html_to_text("a < b"), "a < b");
         assert_eq!(html_to_text("a<br><br><br><br>b   <br>c"), "a\n\nb\nc");
         assert_eq!(html_to_text("  <BR>Sam<BR/>  "), "Sam");
+    }
+
+    #[test]
+    fn html_to_text_skips_head_and_separates_cells() {
+        assert_eq!(
+            html_to_text("<html><head><title>T</title></head><body>Hi</body></html>"),
+            "Hi"
+        );
+        assert_eq!(html_to_text("<title>T</title><header>Top</header>"), "Top");
+        assert_eq!(
+            html_to_text(
+                "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"
+            ),
+            "A B\n1 2"
+        );
     }
 
     #[test]

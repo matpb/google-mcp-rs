@@ -5,6 +5,7 @@
 //! produces the base64url-encoded payload Gmail's `users.messages.send`
 //! expects in `{ "raw": "..." }`.
 
+pub mod body_text;
 pub mod signature;
 
 use std::borrow::Cow;

@@ -49,6 +49,7 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 
 # MIME
 mail-builder = "2.0"
+encoding_rs = "0.8"
 
 # Logging
 tracing = "0.1"
